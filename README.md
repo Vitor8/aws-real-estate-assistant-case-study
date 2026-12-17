@@ -1,18 +1,97 @@
-# Assistente para corretores: estudo de caso AWS
+# Assistente de IA para corretores na AWS
 
-Arquitetura proposta inspirada no [caso público Tegra/BHS](https://bhs.com.br/portfolio/tegra-assistente-ia-whatsapp/). Material de apresentação: **sem implantação ou execução da aplicação**. Não representa a implementação interna da BHS.
+Uma proposta de assistente no WhatsApp para ajudar corretores a encontrar informações sobre empreendimentos, consultar materiais oficiais e responder às dúvidas dos clientes com mais agilidade.
 
-## O recorte de código
+O projeto combina uma arquitetura AWS com um exemplo enxuto de implementação em **Terraform e Node.js**, centrado na consulta a documentos pelo **Amazon Bedrock**.
 
-**Pergunta + empreendimento → Lambda → Bedrock Knowledge Base → resposta + fontes.**
+## Contexto: informação na ponta do atendimento
 
-- `main.tf`: Lambda, role/permissões IAM e grupo de logs. A base já deve existir; seu ID e o ARN do modelo entram por variáveis.
-- `handler.js`: valida uma entrada interna, aplica filtro por empreendimento, consulta o Bedrock e retorna resposta/fontes ou um estado de erro.
-- `docs/arquitetura.png`: desenho da solução completa proposta. O código cobre somente o recorte acima.
+Este estudo é inspirado no [caso da Tegra Incorporadora publicado pela BHS](https://bhs.com.br/portfolio/tegra-assistente-ia-whatsapp/). A operação comercial descrita depende de corretores com acesso a informações atualizadas sobre diferentes empreendimentos.
 
-![Arquitetura proposta](docs/arquitetura.png)
+No cenário apresentado pela BHS, os materiais estavam distribuídos entre documentos e fontes de consulta. Os corretores precisavam fazer buscas manuais e recorrer aos coordenadores para esclarecer dúvidas, criando atrasos e inconsistências no atendimento.
 
-## Exemplo de entrada, apenas para leitura
+Este repositório propõe uma arquitetura própria na AWS para explorar esse problema em escala reduzida. Não representa a implementação interna da BHS ou da Tegra.
+
+## O desafio
+
+Durante uma conversa comercial, uma pergunta simples pode interromper o atendimento: qual é a metragem de uma planta? O empreendimento tem piscina? Onde está a imagem da área de lazer?
+
+Neste estudo, o desafio é tornar essas informações acessíveis no próprio canal de trabalho do corretor, com três objetivos:
+
+- **Reduzir o esforço de consulta:** localizar a informação sem percorrer vários arquivos a cada pergunta.
+- **Dar contexto às respostas:** relacionar a dúvida ao empreendimento correto e identificar a fonte utilizada.
+- **Aumentar a autonomia do corretor:** reservar o apoio da coordenação para situações que realmente precisam de análise humana.
+
+## A solução proposta
+
+O assistente recebe perguntas em linguagem natural pelo WhatsApp e consulta uma base de conhecimento organizada por empreendimento. A resposta é elaborada a partir dos trechos recuperados dos documentos, com identificação das fontes disponíveis.
+
+A abordagem utiliza **RAG — Retrieval-Augmented Generation**, ou geração aumentada por recuperação. Antes de gerar a resposta, o sistema busca informações relevantes na base. Isso permite incorporar o conteúdo dos empreendimentos sem precisar treinar um modelo específico para cada um.
+
+A arquitetura contempla:
+
+- **Acesso para corretores autorizados**, verificado antes da consulta.
+- **Contexto de conversa**, para relacionar perguntas de acompanhamento ao empreendimento em discussão.
+- **Consulta filtrada por empreendimento**, reduzindo a mistura de informações entre imóveis.
+- **Envio de imagens cadastradas**, como fachada e áreas de lazer.
+- **Administração dos materiais**, com atualização dos documentos e acompanhamento da indexação.
+- **Tratamento de falhas e observabilidade**, com filas, controle de processamento, logs e alarmes.
+
+Quando o empreendimento não estiver claro, o comportamento previsto é pedir esclarecimento. Quando a base não oferecer sustentação para uma resposta, o assistente deve reconhecer a limitação e orientar a consulta à equipe responsável. RAG e controles de conteúdo ajudam a reduzir erros, mas a qualidade factual ainda precisa ser avaliada.
+
+## Benefícios esperados e avaliação
+
+A proposta busca reduzir o tempo gasto procurando informações, tornar as fontes mais rastreáveis e diminuir consultas repetitivas à coordenação.
+
+Para avaliar uma futura implantação, seriam acompanhados:
+
+| Dimensão | Indicadores propostos |
+|---|---|
+| Agilidade | Tempo de resposta e tempo necessário para localizar uma informação |
+| Qualidade | Correção das respostas, adequação das fontes e tratamento de perguntas sem resposta na base |
+| Autonomia | Perguntas resolvidas pelo assistente e casos encaminhados à equipe responsável |
+| Operação | Erros, mensagens pendentes, latência e custo por consulta |
+
+**Este estudo não foi implantado nem passou por um piloto.** Os benefícios são objetivos de projeto, sem resultados medidos neste repositório.
+
+## Escopo do estudo
+
+O dimensionamento parte de **três empreendimentos fictícios, dez corretores e aproximadamente cem perguntas por dia**. São premissas do exercício, não números da operação da Tegra.
+
+O atendimento proposto cobre características dos imóveis e imagens cadastradas. Preços em tempo real, disponibilidade de unidades, reservas e pagamentos ficam fora deste escopo, pois exigiriam integração com fontes transacionais atualizadas.
+
+## Tecnologias da arquitetura
+
+| Responsabilidade | Tecnologias propostas |
+|---|---|
+| Canal de atendimento | AWS End User Messaging Social, integrado ao WhatsApp |
+| Recebimento e processamento de eventos | Amazon SNS, Amazon SQS e AWS Lambda |
+| Consulta e geração de respostas | Amazon Bedrock Knowledge Bases, modelo no Bedrock e Guardrails |
+| Documentos, imagens e índice vetorial | Amazon S3 e Amazon S3 Vectors |
+| Acessos, contexto e estados de processamento | Amazon DynamoDB |
+| Administração do conteúdo | Amazon CloudFront, S3, Cognito, API Gateway e Lambda |
+| Segurança e operação | AWS IAM, Amazon CloudWatch e AWS Budgets |
+| Infraestrutura e aplicação | Terraform e Node.js |
+
+## Diagrama de arquitetura
+
+O desenho separa o atendimento ao corretor, a administração do conteúdo e os controles de operação. Representa a solução proposta completa; o código disponível implementa um recorte ilustrativo da consulta ao Bedrock.
+
+![Arquitetura AWS proposta para o assistente de corretores](docs/arquitetura.png)
+
+[Ampliar o diagrama](docs/arquitetura.png)
+
+## Código do projeto
+
+O exemplo concentra-se no seguinte fluxo:
+
+**Pergunta + empreendimento → AWS Lambda → Amazon Bedrock Knowledge Base → resposta + fontes**
+
+### `handler.js` — consulta à base de conhecimento
+
+O [handler.js](handler.js) contém a lógica em Node.js. Ele valida a entrada, aplica o filtro de empreendimento, chama a operação `RetrieveAndGenerate` e retorna a resposta com os nomes das fontes disponíveis. Também trata ausência de referências e falhas da chamada.
+
+Exemplo do contrato de entrada:
 
 ```json
 {
@@ -21,9 +100,7 @@ Arquitetura proposta inspirada no [caso público Tegra/BHS](https://bhs.com.br/p
 }
 ```
 
-Não há resposta de exemplo apresentada como saída real. Ela dependeria do documento indexado e do modelo.
-
-A fonte teria um arquivo de metadados do Bedrock, associado ao documento, com esta estrutura ilustrativa:
+Os documentos devem estar indexados com metadados correspondentes. Um arquivo de metadados associado ao documento poderia conter:
 
 ```json
 {
@@ -34,35 +111,33 @@ A fonte teria um arquivo de metadados do Bedrock, associado ao documento, com es
 }
 ```
 
-O campo `empreendimento` precisa estar disponível para filtro no índice. `documento` é um rótulo para exibir a fonte, não uma URL pública.
+O identificador delimita a busca, enquanto `documento` fornece um nome legível para a fonte. O filtro não substitui a autorização do usuário. A entrada e o retorno são objetos internos; este arquivo não é um webhook do WhatsApp nem um consumidor de SQS.
 
-## Como explicar em poucos minutos
+### `main.tf` — infraestrutura da função
 
-1. Mostre a arquitetura completa e delimite o recorte.
-2. No Terraform, explique a identidade da Lambda, a permissão de consulta e a retenção de logs.
-3. Mostre a ligação entre `handler = "handler.handler"` e `exports.handler`.
-4. No JavaScript, percorra validação, filtro, chamada ao Bedrock, fontes e erro.
-5. Termine distinguindo o código ilustrativo dos recursos que só aparecem no desenho.
+O [main.tf](main.tf) descreve os recursos necessários para esse recorte:
 
-## Limites intencionais
+- Função AWS Lambda com runtime Node.js, timeout e variáveis de ambiente.
+- Role IAM e política de acesso à operação de consulta do Bedrock.
+- Grupo de logs no CloudWatch com retenção de sete dias.
+- Empacotamento do arquivo JavaScript para a função.
 
-Não estão implementados: WhatsApp, filas, autorização de corretores, histórico, idempotência, envio de imagens, administração, Guardrails ou alarmes. O exemplo não cria a Knowledge Base, seus documentos, índice vetorial, role do Bedrock ou modelo. A entrada é um contrato interno simplificado, não o envelope de SNS/SQS ou API Gateway. O retorno também é um objeto interno, não uma resposta HTTP.
+A região, o identificador de uma Knowledge Base existente e o ARN do modelo ou perfil de inferência são parâmetros. A base, seus documentos e seu índice não são criados por esse Terraform.
 
-O filtro de empreendimento delimita a busca; **não autoriza o usuário**. A presença de referências também não comprova que toda a resposta esteja correta. O fallback sem fontes é uma proteção simples, não uma avaliação de qualidade completa.
+A política permite `bedrock:RetrieveAndGenerate` com condição de região. Essa ação exige `Resource: "*"` por não oferecer autorização por ARN de recurso; portanto, a permissão não fica restrita a uma única base. A gravação de logs é delimitada ao grupo da função.
 
-A chamada tem uma tentativa e limite de 20 segundos; a Lambda tem timeout de 30 segundos. Esses limites são configurações ilustrativas, não a meta de latência de 15 segundos nem tempos medidos. O tratamento de erro retorna um estado ao chamador. Para uma integração futura com SQS, o contrato precisaria sinalizar falhas adequadamente para permitir retentativas; este código não deve ser ligado diretamente à fila como está.
+## Estado da implementação
 
-`bedrock:RetrieveAndGenerate` não suporta escopo por ARN de recurso na tabela de autorização IAM. Por isso, sua política usa `Resource: "*"`, com condição de região. Isso não equivale a `bedrock:*`, mas também **não restringe a permissão a uma única Knowledge Base**. O identificador nas variáveis é configuração, não controle IAM. Logs ficam restritos ao grupo da função.
+O repositório contém um **exemplo ilustrativo, sem implantação**. A sintaxe do JavaScript foi verificada; não houve execução da aplicação, chamadas ao Bedrock ou execução de `terraform plan`/`apply`.
 
-A proposta assume uma Knowledge Base vetorial compatível com `RetrieveAndGenerate`, já sincronizada, modelo/perfil disponível e acesso configurado na região escolhida. O código usa o SDK v3 incluído no runtime da Lambda para manter apenas dois arquivos de código. Em uma entrega real, as dependências deveriam ser empacotadas com versões controladas.
+WhatsApp, filas, autorização, histórico, idempotência, imagens, administração, Guardrails e alarmes permanecem no desenho arquitetural. O exemplo pressupõe uma base vetorial sincronizada e compatível com `RetrieveAndGenerate`, além de acesso ao modelo na região escolhida.
 
-## Estado da revisão
+O código usa o SDK v3 incluído no runtime da Lambda. Uma implementação operacional precisaria controlar as versões das dependências, adaptar o contrato de erros ao canal de entrada e validar segurança, recuperação e qualidade das respostas.
 
-Arquivos revisados para coerência com a documentação e entre si. A sintaxe do JavaScript foi verificada com `node --check`, sem carregar ou executar a aplicação. Nenhum recurso provisionado, nenhuma aplicação executada e nenhuma chamada ao Bedrock realizada. Terraform não inicializado, planejado ou aplicado. Não há alegação de validação funcional ou de integração.
+## Referências
 
-## Referências técnicas
-
-- [RetrieveAndGenerate](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_RetrieveAndGenerate.html)
-- [Autorização IAM do Bedrock](https://docs.aws.amazon.com/service-authorization/latest/reference/list_bedrock.html)
-- [Runtime Node.js e SDK na Lambda](https://docs.aws.amazon.com/lambda/latest/dg/lambda-nodejs.html)
-- [Recurso Terraform da Lambda](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_function)
+- [Caso de inspiração: assistente de IA para corretores da Tegra — BHS](https://bhs.com.br/portfolio/tegra-assistente-ia-whatsapp/)
+- [Amazon Bedrock — RetrieveAndGenerate](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_RetrieveAndGenerate.html)
+- [Amazon Bedrock — permissões IAM](https://docs.aws.amazon.com/service-authorization/latest/reference/list_bedrock.html)
+- [AWS Lambda — runtime Node.js](https://docs.aws.amazon.com/lambda/latest/dg/lambda-nodejs.html)
+- [Terraform — recurso AWS Lambda](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_function)
